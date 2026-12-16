@@ -77,12 +77,19 @@
     }
 
     function saveToken() {
-      const val = document.getElementById("tokenInput").value.trim();
-      if (!val) return alert("Vul eerst een sleutel in.");
-      localStorage.setItem("esp32_token", val);
-      init();
-    }
+  const val = document.getElementById("tokenInput").value.trim();
+  if (!val) return alert("Vul eerst een sleutel in.");
 
+  try {
+    localStorage.setItem("esp32_token", val);
+    document.getElementById("setupView").classList.add("hidden");
+    document.getElementById("controlView").classList.remove("hidden");
+    document.getElementById("gsmLabel").textContent =
+      val.split("_")[0] || "ingesteld";
+  } catch (err) {
+    alert("Opslaan mislukt: " + err);
+  }
+}
     function resetToken() {
       localStorage.removeItem("esp32_token");
       location.reload();
