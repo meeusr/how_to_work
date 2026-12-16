@@ -108,9 +108,13 @@
         const service = await server.getPrimaryService(SERVICE_UUID);
         rxChar = await service.getCharacteristic(RX_UUID);
         setStatus("Verbonden met ESP32", "ok");
-      } catch (err) {
-        setStatus("Verbinden mislukt", "err");
-      }
+ } catch (err) {
+  console.error(err);
+  const detail = err instanceof Error
+    ? `${err.name}: ${err.message}`
+    : String(err);
+  setStatus(`Verbinden mislukt: ${detail}`, "err");
+}
     }
 
     async function sendCommand(cmd) {
