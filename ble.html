@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 Bediening</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 20px; background: #121212; color: #f5f5f5;
+      display: flex; flex-direction: column; align-items: center; min-height: 100vh;
+    }
+    .card {
+      width: 100%; max-width: 380px; background: #1e1e1e;
+      border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    h2 { margin-top: 0; text-align: center; font-size: 1.4rem; }
+    .status {
+      text-align: center; padding: 10px; border-radius: 8px;
+      background: #2c2c2c; margin-bottom: 20px; font-weight: 600;
+    }
+    .status.ok { background: #1b4332; color: #95d5b2; }
+    .status.err { background: #590d22; color: #ffccd5; }
+
+    input {
+      width: 100%; padding: 14px; border-radius: 10px; border: 1px solid #444;
+      background: #2a2a2a; color: #fff; font-size: 1rem; margin-bottom: 12px;
+    }
+    button {
+      width: 100%; padding: 16px; border: none; border-radius: 12px;
+      font-size: 1.1rem; font-weight: 600; cursor: pointer; margin-bottom: 12px;
+      transition: transform 0.05s;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: #2563eb; color: white; }
+    .btn-on { background: #16a34a; color: white; font-size: 1.3rem; padding: 22px; }
+    .btn-off { background: #dc2626; color: white; font-size: 1.3rem; padding: 22px; }
+    .btn-small { background: transparent; color: #888; font-size: 0.85rem; padding: 8px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>ESP32 Toegang</h2>
+    <div id="status" class="status">Niet verbonden</div>
+
+    <!-- SCHERM 1: Eenmalig token invullen -->
+    <div id="setupView">
+      <p style="color:#bbb; font-size:0.9rem;">Voer de geheime sleutel van deze GSM in:</p>
+      <input type="password" id="tokenInput" placeholder="Bijv. GSM1_9f8a2c">
+      <button class="btn-primary" onclick="saveToken()">Sleutel opslaan</button>
+    </div>
+
+    <!-- SCHERM 2: Bediening -->
+    <div id="controlView" class="hidden">
+      <button id="connectBtn" class="btn-primary" onclick="connectBLE()">Verbind met ESP32</button>
+      <button class="btn-on" onclick="sendCommand('AAN')">AAN / OPEN</button>
+      <button class="btn-off" onclick="sendCommand('UIT')">UIT / SLUIT</button>
+      <button class="btn-small" onclick="resetToken()">Sleutel wijzigen (<span id="gsmLabel"></span>)</button>
+    </div>
+  </div>
+
+  <script>
+    const SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const RX_UUID      = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+    let rxChar = null;
+    let bleDevice = null;
+
+    function init() {
+      const token = localStorage.getItem("esp32_token");
+      if (token) {
+        document.getElementById("setupView").classList.add("hidden");
+        document.getElementById("controlView").classList.remove("hidden");
+        document.getElementById("gsmLabel").innerText = token.split("_")[0] || "ingesteld";
+      }
+    }
+
+    function saveToken() {
+      const val = document.getElementById("tokenInput").value.trim();
+      if (!val) return alert("Vul eerst een sleutel in.");
+      localStorage.setItem("esp32_token", val);
+      init();
+    }
+
+    function resetToken() {
+      localStorage.removeItem("esp32_token");
+      location.reload();
+    }
+
+    function setStatus(text, type = "") {
+      const el = document.getElementById("status");
+      el.innerText = text;
+      el.className = "status " + type;
+    }
+
+    async function connectBLE() {
+      try {
+        setStatus("Zoeken naar ESP32...");
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ name: "ESP32-LOCK" }]
+                  });
+        bleDevice.addEventListener("gattserverdisconnected", () => {
+          rxChar = null;
+          setStatus("Verbinding verbroken", "err");
+        });
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        rxChar = await service.getCharacteristic(RX_UUID);
+        setStatus("Verbonden met ESP32", "ok");
+      } catch (err) {
+        setStatus("Verbinden mislukt", "err");
+      }
+    }
+
+    async function sendCommand(cmd) {
+      if (!rxChar) {
+        setStatus("Eerst verbinden met ESP32!", "err");
+        return;
+      }
+      const token = localStorage.getItem("esp32_token");
+      const payload = `${token}:${cmd}`; // Stuurt bijv. "GSM1_9f8a2c:AAN"
+      await rxChar.writeValue(new TextEncoder().encode(payload));
+      setStatus(`Verstuurd: ${cmd}`, "ok");
+    }
+
+    init();
+  </script>
+</body>
+</html>
